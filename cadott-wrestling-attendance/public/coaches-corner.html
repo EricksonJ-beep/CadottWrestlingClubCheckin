@@ -9,7 +9,7 @@
   <link href="styles.css" rel="stylesheet" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link href="theme.css?v=20261203" rel="stylesheet" />
+  <link href="theme.css?v=20261203b" rel="stylesheet" />
   <style>
     body.cw main { padding-top: 14px; display: flex; flex-direction: column; gap: 12px; }
 
@@ -59,8 +59,6 @@
     .cc-roster p { margin: 0 0 10px; }
     .cc-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
     .cc-form { display: grid; grid-template-columns: 1fr 1fr 110px auto; gap: 8px; }
-    .cc-import-preview { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--gold-soft); border: 1px solid #f1dc8a; font-size: .9rem; }
-    .cc-import-preview .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
     /* Toggle switch */
     .toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; flex: none; }
@@ -160,7 +158,8 @@
       <a href="season-stats.html" class="cw-btn line sm">Season Stats</a>
       <span class="sep"></span>
       <span class="cw-label">Print roster</span>
-      <a href="print-roster.html?group=4k-1" class="cw-btn line sm">4K-1st</a>
+      <a href="print-roster.html?group=4k" class="cw-btn line sm">4K</a>
+      <a href="print-roster.html?group=k-1" class="cw-btn line sm">K-1st</a>
       <a href="print-roster.html?group=2-3" class="cw-btn line sm">2nd-3rd</a>
       <a href="print-roster.html?group=4-5" class="cw-btn line sm">4th-5th</a>
       <a href="print-roster.html?group=all" class="cw-btn line sm">All</a>
@@ -197,15 +196,14 @@
           <div>
             <h4>Current roster</h4>
             <div class="cc-counts" id="roster-counts"></div>
-            <h4>Import roster file</h4>
-            <p class="cc-hint">Choose a .csv with Last Name, First Name and Grade columns. Only those three columns are read.</p>
-            <input type="file" id="roster-file" accept=".csv,text/csv" class="hidden" />
-            <button id="roster-file-btn" class="cw-btn dark sm">Choose .csv File</button>
-            <div id="import-preview" class="cc-import-preview hidden"></div>
+            <h4>Registration Form sync</h4>
+            <p class="cc-hint">The roster follows the registration Form automatically. New sign-ups appear within a few minutes of opening the app.</p>
+            <button id="sync-btn" class="cw-btn dark sm">Sync Now</button>
+            <p class="cc-hint" id="sync-status" style="margin-top:8px;"></p>
           </div>
           <div>
             <h4>Add a wrestler</h4>
-            <p class="cc-hint">For late sign-ups. Shows up on every device right away.</p>
+            <p class="cc-hint">For a walk-in who has not filled out the Form yet. Stays on the roster through syncs.</p>
             <div class="cc-form">
               <input id="add-first" class="cw-input" type="text" placeholder="First name" autocomplete="off" />
               <input id="add-last" class="cw-input" type="text" placeholder="Last name" autocomplete="off" />
@@ -227,7 +225,7 @@
       <div class="cc-danger-grid">
         <div class="cc-danger-item">
           <h4>Delete wrestler</h4>
-          <p class="cc-hint">Removes them from the roster and all attendance records.</p>
+          <p class="cc-hint">Removes them and their attendance. Also delete their row in the registration sheet, or the next sync adds them back.</p>
           <select id="delete-athlete-select" class="cw-select"><option value="">-- Select wrestler --</option></select>
           <button id="delete-athlete-btn" class="cw-btn red sm" disabled>Delete Selected</button>
         </div>
@@ -264,8 +262,8 @@
   <script src="firebase-config.js"></script>
   <!-- Firebase Real-time Sync -->
   <script src="firebase-sync.js"></script>
-  <script src="roster.js?v=20261203"></script>
-  <script src="app-display.js?v=20261203"></script>
+  <script src="roster.js?v=20261203b"></script>
+  <script src="app-display.js?v=20261203b"></script>
   <script>
     const R = window.Roster;
     const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -382,65 +380,42 @@
       const other = n('all');
       document.getElementById('roster-counts').innerHTML =
         `<span class="cw-tag">${list.length} wrestlers</span>` +
-        `<span class="cw-tag gray">4K-1st ${n('4k-1')}</span><span class="cw-tag gray">2nd-3rd ${n('2-3')}</span><span class="cw-tag gray">4th-5th ${n('4-5')}</span>` +
+        R.GROUPS.map(g => `<span class="cw-tag gray">${g.label} ${n(g.id)}</span>`).join('') +
         (other ? `<span class="cw-tag gray">Other ${other}</span>` : '');
     }
 
-    // ============ Import roster ============
-    const fileInput = document.getElementById('roster-file');
-    const preview = document.getElementById('import-preview');
-    let pendingImport = null;
-
-    document.getElementById('roster-file-btn').addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
-    fileInput.addEventListener('change', async () => {
-      const file = fileInput.files && fileInput.files[0];
-      if (!file) return;
-      let incoming = [];
-      try { incoming = R.parseCSV(await file.text()); } catch (e) { console.error(e); }
-      if (incoming.length === 0) {
-        pendingImport = null;
-        preview.classList.remove('hidden');
-        preview.innerHTML = `<strong>No wrestlers found in ${esc(file.name)}.</strong> The file needs Last Name, First Name and Grade columns.`;
-        return;
+    // ============ Registration Form sync ============
+    const syncBtn = document.getElementById('sync-btn');
+    function renderSyncStatus() {
+      const el = document.getElementById('sync-status');
+      const last = R.lastSync();
+      if (!last) { el.textContent = 'Not synced on this device yet.'; return; }
+      const when = new Date(last.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      if (last.ok) {
+        const change = (last.added || last.removed) ? ` (${last.added} added, ${last.removed} removed)` : '';
+        el.textContent = `Last synced ${when}: ${last.count} registered${change}.` + (last.synced === false ? ' Saved on this device only: no database connection.' : '');
+      } else if (last.reason === 'shrunk') {
+        el.textContent = `${when}: the Form sheet shows only ${last.count} wrestlers, far fewer than the roster, so nothing was changed. Press Sync Now if that is correct.`;
+      } else if (last.reason === 'empty') {
+        el.textContent = `${when}: the roster sheet came back empty, so nothing was changed. Open the App Roster sheet and check that it shows names.`;
+      } else {
+        el.textContent = `${when}: could not read the roster sheet, so nothing was changed. Check its sharing and your connection.`;
       }
-      const existing = R.load();
-      const existingKeys = new Set(existing.map(R.key));
-      const incomingKeys = new Set(incoming.map(R.key));
-      const fresh = incoming.filter(a => !existingKeys.has(R.key(a)));
-      const missing = existing.filter(a => !incomingKeys.has(R.key(a)));
-      const n = g => incoming.filter(a => a.gradeGroup === g).length;
-      pendingImport = { incoming, fresh, existing };
-      preview.classList.remove('hidden');
-      preview.innerHTML = `
-        <strong>${incoming.length} wrestlers found</strong> in ${esc(file.name)}:
-        4K-1st ${n('4k-1')}, 2nd-3rd ${n('2-3')}, 4th-5th ${n('4-5')}${n('all') ? `, other ${n('all')}` : ''}.<br>
-        ${fresh.length} not on the current roster. ${missing.length} on the current roster are not in this file.
-        <div class="btns">
-          <button class="cw-btn dark sm" data-import="replace">Replace Roster With This File</button>
-          ${existing.length && fresh.length ? `<button class="cw-btn line sm" data-import="add">Only Add the ${fresh.length} New</button>` : ''}
-          <button class="cw-btn line sm" data-import="cancel">Cancel</button>
-        </div>`;
+    }
+    syncBtn.addEventListener('click', async () => {
+      syncBtn.disabled = true; syncBtn.textContent = 'Syncing...';
+      const info = await R.syncFromSheet({ force: true });
+      syncBtn.disabled = false; syncBtn.textContent = 'Sync Now';
+      showToast(info.ok ? `Roster synced: ${info.count} registered` : 'Sync did not run. See the note under Sync Now.');
+      refreshAll();
     });
-    preview.addEventListener('click', async e => {
-      const mode = e.target && e.target.dataset ? e.target.dataset.import : null;
-      if (!mode) return;
-      if (mode !== 'cancel' && pendingImport) {
-        const { incoming, fresh, existing } = pendingImport;
-        const next = mode === 'replace' ? R.carryMemberships(incoming, existing) : existing.concat(fresh);
-        const result = await saveRoster(next, mode === 'replace'
-          ? `Roster replaced: ${incoming.length} wrestlers`
-          : `${fresh.length} wrestlers added`);
-        if (result) refreshAll();
-      }
-      pendingImport = null;
-      preview.classList.add('hidden');
-      preview.innerHTML = '';
-    });
+    window.addEventListener('roster-sync', renderSyncStatus);
+    renderSyncStatus();
 
     // ============ Add a wrestler ============
     document.getElementById('add-btn').addEventListener('click', async () => {
       const first = document.getElementById('add-first'), last = document.getElementById('add-last'), grade = document.getElementById('add-grade');
-      const candidate = R.prepare([{ firstName: first.value, lastName: last.value, grade: grade.value }])[0];
+      const candidate = R.prepare([{ firstName: first.value, lastName: last.value, grade: grade.value, manual: true }])[0];
       if (!candidate) { showToast('Enter first name, last name and grade'); return; }
       const existing = R.load();
       if (existing.some(a => R.key(a) === R.key(candidate))) { showToast(`${candidate.firstName} ${candidate.lastName} is already on the roster`); return; }

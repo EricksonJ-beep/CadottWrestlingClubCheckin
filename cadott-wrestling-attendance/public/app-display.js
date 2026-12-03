@@ -59,6 +59,8 @@
         }
         updateStats();
         updateSubmittedBadge();
+        // Keep the roster matched to the registration Form
+        if (window.Roster && window.Roster.autoSync) window.Roster.autoSync();
     }
 
     // Show loading indicator
@@ -205,7 +207,7 @@
 
     // Per-group counters, plus a progress bar along the bottom of each tab
     function updateGroupCounters() {
-        ['4k-1', '2-3', '4-5'].forEach(g => {
+        ['4k', 'k-1', '2-3', '4-5'].forEach(g => {
             const total = athletes.filter(a => a.gradeGroup === g).length;
             const checked = athletes.filter(a => a.gradeGroup === g && a.checkedIn).length;
             const el = document.getElementById(`group-count-${g}`);

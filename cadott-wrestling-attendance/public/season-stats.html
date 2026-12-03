@@ -9,7 +9,7 @@
     <link href="styles.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
-    <link href="theme.css?v=20261203" rel="stylesheet">
+    <link href="theme.css?v=20261203b" rel="stylesheet">
     <style>
         .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 14px; font-size: .85rem; color: var(--muted); }
         .legend-item { display: flex; align-items: center; gap: 8px; }
@@ -79,7 +79,7 @@
     <script src="firebase-config.js"></script>
     <script src="firebase-sync.js"></script>
 
-    <script src="roster.js?v=20261203"></script>
+    <script src="roster.js?v=20261203b"></script>
     <script>
         const ATTENDANCE_STORAGE_KEY = 'attendanceRecordsV1';
         const PRACTICE_DATES_KEY = 'practiceDatesV1';
@@ -180,7 +180,8 @@
 
             // Group by grade group
             const groups = {
-                '4k-1': { title: '4K-1st Grade', athletes: [] },
+                '4k': { title: '4K', athletes: [] },
+                'k-1': { title: 'Kindergarten-1st Grade', athletes: [] },
                 '2-3': { title: '2nd-3rd Grade', athletes: [] },
                 '4-5': { title: '4th-5th Grade', athletes: [] },
                 'all': { title: 'Other/Unassigned', athletes: [] }

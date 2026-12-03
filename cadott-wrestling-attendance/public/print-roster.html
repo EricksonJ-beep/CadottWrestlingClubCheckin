@@ -74,10 +74,11 @@
     </div>
   </div>
 
-  <script src="roster.js?v=20261203"></script>
+  <script src="roster.js?v=20261203b"></script>
   <script>
     const GROUP_TITLES = {
-      '4k-1': '4K-1st Grade',
+      '4k': '4K',
+      'k-1': 'Kindergarten-1st Grade',
       '2-3': '2nd-3rd Grade',
       '4-5': '4th-5th Grade'
     };
@@ -109,7 +110,7 @@
     }
 
     async function loadRoster(){
-      const group = getParam('group') || '4k-1';
+      const group = getParam('group') || 'all';
       const groupLabel = GROUP_TITLES[group] || 'All Athletes';
       document.getElementById('group-label').textContent = groupLabel;
       document.getElementById('sheet-title').textContent = `Roster — ${groupLabel}`;
