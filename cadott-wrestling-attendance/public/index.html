@@ -4,297 +4,97 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Cadott Wrestling Club - Check In</title>
+    <meta name="theme-color" content="#0b0b0c">
     <link href="/styles.css?v=20251117" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link href="/theme.css?v=20261203" rel="stylesheet">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="logo.png" type="image/png">
-    <style>
-        /* Custom Wrestling Theme Styles */
-        body {
-            font-family: 'Roboto', sans-serif;
-            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-            min-height: 100vh;
-        }
-        
-        .wrestling-header {
-            background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-        }
-        
-        .grade-tab {
-            transition: all 0.3s ease;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            background: #e5e7eb; /* default gray */
-            color: #374151;
-            border: 2px solid transparent;
-            position: relative;
-        }
-        
-        .grade-tab:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-        }
-        
-        .grade-tab.active {
-            background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
-            color: #800000;
-            box-shadow: 0 0 0 3px rgba(255,215,0,0.35);
-            transform: translateY(-2px);
-        }
-
-        .grade-tab:not(.active):hover {
-            background: #d1d5db;
-        }
-        
-        .athlete-card {
-            transition: all 0.2s ease;
-        }
-        
-        .athlete-card:hover {
-            transform: scale(1.02);
-            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.15);
-        }
-        
-        .check-in-btn {
-            background: linear-gradient(135deg, #10B981 0%, #059669 100%);
-            transition: all 0.2s ease;
-        }
-        
-        .check-in-btn:hover {
-            background: linear-gradient(135deg, #059669 0%, #047857 100%);
-            transform: scale(1.05);
-        }
-        
-        .checked-in {
-            background: linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%);
-            border-left: 4px solid #10B981;
-        }
-        
-        @keyframes slideIn {
-            from {
-                transform: translateX(100%);
-                opacity: 0;
-            }
-            to {
-                transform: translateX(0);
-                opacity: 1;
-            }
-        }
-        
-        .animate-slide-in {
-            animation: slideIn 0.3s ease-out;
-        }
-        
-        /* Welcome Screen Styles */
-        #welcome-screen {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(135deg, #FFD700 0%, #111 100%);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 9999;
-            transition: opacity 0.5s ease, visibility 0.5s ease;
-        }
-        
-        #welcome-screen.hidden {
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-            display: none !important;
-        }
-        
-        #welcome-screen img {
-            max-width: 300px;
-            max-height: 300px;
-            margin-bottom: 2rem;
-            filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.3));
-        }
-        
-        #welcome-screen h1 {
-            color: #FFD700;
-            font-size: 3rem;
-            font-weight: 900;
-            text-align: center;
-            margin-bottom: 1rem;
-            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
-        }
-        
-        #welcome-screen p {
-            color: white;
-            font-size: 1.5rem;
-            font-weight: 500;
-            margin-bottom: 3rem;
-            text-align: center;
-        }
-        
-        #tap-to-start {
-            background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
-            color: #800000;
-            font-size: 1.5rem;
-            font-weight: 700;
-            padding: 1.5rem 3rem;
-            border-radius: 1rem;
-            border: none;
-            cursor: pointer;
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-            transition: all 0.3s ease;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-        
-        #tap-to-start:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
-        }
-        
-        #tap-to-start:active {
-            transform: translateY(0);
-        }
-    </style>
 </head>
-<body>
+<body class="cw">
     <!-- Welcome Screen -->
     <div id="welcome-screen">
         <img src="logo.png" alt="Cadott Wrestling Logo" onerror="this.style.display='none'">
-        <h1>CADOTT WRESTLING</h1>
+        <h1>Cadott <span>Wrestling</span></h1>
+        <div class="rule"></div>
         <p>Attendance Check-In</p>
-        <button id="tap-to-start">TAP TO START</button>
+        <button id="tap-to-start">Tap to Start</button>
+        <div class="season">2026-27 SEASON</div>
     </div>
-    
+
     <!-- Header -->
-    <header class="wrestling-header text-gray-900 p-6 sticky top-0 z-50">
-        <div class="container mx-auto flex justify-between items-center">
-            <div class="flex items-center space-x-4">
-                <!-- Logo placeholder - you can upload your logo here -->
-                <img src="logo.png" alt="Cadott Wrestling Logo" class="h-16 w-16 object-contain" id="club-logo" onerror="this.style.display='none'">
+    <header class="cw-bar">
+        <div class="cw-bar-inner">
+            <div class="cw-brand">
+                <img src="logo.png" alt="" id="club-logo" onerror="this.style.display='none'">
                 <div>
-                    <h1 class="text-3xl md:text-4xl font-black tracking-tight">CADOTT WRESTLING</h1>
-                    <p class="text-sm md:text-base opacity-90 mt-1">Attendance Tracker</p>
+                    <div class="cw-brand-name">Cadott <span>Wrestling</span></div>
+                    <div class="cw-brand-sub">Attendance Check-In</div>
                 </div>
             </div>
-            <div class="flex items-center space-x-4">
-                <div id="current-date" class="text-right">
-                    <div class="text-xs opacity-75">Today</div>
-                    <div class="font-bold text-lg" id="date-display"></div>
-                    <div id="submitted-badge" class="mt-1 inline-flex items-center px-2 py-1 rounded-full text-xs font-bold bg-green-600 text-white hidden">Submitted</div>
+            <div class="cw-bar-actions">
+                <div class="cw-date" id="current-date">
+                    <small>Today</small>
+                    <strong id="date-display"></strong>
+                    <div id="submitted-badge" class="cw-tag green hidden">Submitted</div>
                 </div>
-                <a href="coaches-corner.html" class="bg-red-600 bg-opacity-90 hover:bg-red-700 text-white px-4 py-3 rounded-lg transition flex items-center space-x-2 shadow-md" title="Coaches Corner (Admin Tools)">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 1.343-3 3v7h6v-7c0-1.657-1.343-3-3-3zm0-5a3 3 0 013 3v2h-6V6a3 3 0 013-3z" />
+                <a href="coaches-corner.html" class="cw-btn ghost" title="Coaches Corner (Admin Tools)">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="5" y="11" width="14" height="9" rx="2" stroke-width="2"/>
+                        <path stroke-linecap="round" stroke-width="2" d="M8 11V8a4 4 0 018 0v3"/>
                     </svg>
-                    <span class="hidden md:inline">Coaches Corner</span>
+                    <span class="wide">Coaches Corner</span>
                 </a>
             </div>
         </div>
     </header>
 
     <!-- Main Content -->
-    <main class="container mx-auto p-4 md:p-6 max-w-6xl">
-        <!-- Stats Bar -->
-        <div class="grid grid-cols-3 gap-4 mb-6">
-            <div class="bg-white rounded-lg p-4 shadow-md text-center">
-                <div class="text-2xl font-bold text-green-600" id="checked-in-count">0</div>
-                <div class="text-sm text-gray-600">Checked In</div>
-            </div>
-            <div class="bg-white rounded-lg p-4 shadow-md text-center">
-                <div class="text-2xl font-bold text-gray-700" id="total-count">0</div>
-                <div class="text-sm text-gray-600">Total Athletes</div>
-            </div>
-            <div class="bg-white rounded-lg p-4 shadow-md text-center">
-                <div class="text-2xl font-bold text-amber-600" id="attendance-rate">0%</div>
-                <div class="text-sm text-gray-600">Attendance</div>
-            </div>
+    <main>
+        <div class="cw-stats">
+            <div class="cw-stat in"><b id="checked-in-count">0</b><span>Checked In</span></div>
+            <div class="cw-stat"><b id="total-count">0</b><span>Wrestlers</span></div>
+            <div class="cw-stat rate"><b id="attendance-rate">0%</b><span>Attendance</span></div>
         </div>
 
-        <!-- Grade Tabs -->
-        <div id="grade-tabs" class="bg-white rounded-lg p-2 shadow-md mb-6 overflow-x-auto">
-            <div class="flex space-x-2 min-w-max">
-                <button class="grade-tab active px-6 py-3 rounded-lg" data-grade="all">
-                    All Grades
-                </button>
-                <button class="grade-tab px-6 py-3 rounded-lg" data-grade="4k-1">
-                    4K-1st <span class="ml-2 text-xs font-semibold text-gray-600" id="group-count-4k-1">(0/0)</span>
-                </button>
-                <button class="grade-tab px-6 py-3 rounded-lg" data-grade="2-3">
-                    2nd-3rd <span class="ml-2 text-xs font-semibold text-gray-600" id="group-count-2-3">(0/0)</span>
-                </button>
-                <button class="grade-tab px-6 py-3 rounded-lg" data-grade="4-5">
-                    4th-5th <span class="ml-2 text-xs font-semibold text-gray-600" id="group-count-4-5">(0/0)</span>
-                </button>
-            </div>
+        <div id="grade-tabs" class="cw-tabs">
+            <button class="grade-tab active" data-grade="all">All</button>
+            <button class="grade-tab" data-grade="4k-1">4K-1st <small id="group-count-4k-1">0/0</small></button>
+            <button class="grade-tab" data-grade="2-3">2nd-3rd <small id="group-count-2-3">0/0</small></button>
+            <button class="grade-tab" data-grade="4-5">4th-5th <small id="group-count-4-5">0/0</small></button>
         </div>
 
-        <!-- Search Bar -->
-        <div class="bg-white rounded-lg p-4 shadow-md mb-6">
-            <div class="relative">
-                <input 
-                    type="text" 
-                    id="search-input" 
-                    placeholder="🔍 Search wrestler by name..."
-                    class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-yellow-400 text-lg"
-                >
-            </div>
+        <input type="search" id="search-input" class="cw-search" placeholder="Search wrestler by name..." autocomplete="off">
+
+        <div id="athlete-list" class="cw-grid"></div>
+
+        <div id="empty-state" class="cw-empty hidden">
+            <h3 id="empty-title">No Wrestlers Found</h3>
+            <p id="empty-text">Check your search or pick a different group.</p>
         </div>
 
-        <!-- Athlete List -->
-        <div id="athlete-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <!-- Athletes will be rendered here by JavaScript -->
-        </div>
-
-        <!-- Empty State -->
-        <div id="empty-state" class="hidden text-center py-12">
-            <div class="text-6xl mb-4">🤼</div>
-            <h3 class="text-xl font-bold text-gray-700 mb-2">No Athletes Found</h3>
-            <p class="text-gray-600">Add athletes to get started or check your filters.</p>
-        </div>
-
-        <!-- Loading State -->
-        <div id="loading-state" class="text-center py-12">
-            <div class="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-red-600"></div>
-            <p class="mt-4 text-gray-600">Loading athletes...</p>
+        <div id="loading-state" class="cw-empty">
+            <div class="cw-spinner"></div>
+            <p>Loading roster...</p>
         </div>
     </main>
 
-    <!-- Footer -->
-    <footer style="background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%); color: #ecf0f1; padding: 30px 20px; text-align: center; margin-top: 60px; box-shadow: 0 -4px 10px rgba(0,0,0,0.1);">
-        <div style="max-width: 1200px; margin: 0 auto;">
-            <div style="display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 20px; margin-bottom: 15px;">
-                <div style="font-size: 1.2rem; font-weight: 700;">🤼 Cadott Wrestling Club</div>
-                <div style="height: 20px; width: 1px; background: rgba(236, 240, 241, 0.3);"></div>
-                <div style="opacity: 0.9;">Building Champions On & Off The Mat</div>
-            </div>
-            <div style="font-size: 0.85rem; opacity: 0.7; margin-top: 10px;">
-                © 2025 Cadott Wrestling Club • All Rights Reserved
-            </div>
-        </div>
+    <footer class="cw-foot">
+        <b>Cadott Wrestling Club</b> &nbsp;·&nbsp; Building Champions On &amp; Off The Mat &nbsp;·&nbsp; © 2026
     </footer>
 
-    <!-- Scripts -->
     <script>
         // Set current date
-        const dateDisplay = document.getElementById('date-display');
-        const today = new Date();
-        const options = { month: 'short', day: 'numeric' };
-        dateDisplay.textContent = today.toLocaleDateString('en-US', options);
-        
+        document.getElementById('date-display').textContent =
+            new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
         // Welcome Screen Handler
         const welcomeScreen = document.getElementById('welcome-screen');
-        const tapToStartBtn = document.getElementById('tap-to-start');
-        
-        tapToStartBtn.addEventListener('click', function() {
+        document.getElementById('tap-to-start').addEventListener('click', function() {
             welcomeScreen.classList.add('hidden');
-            // Store that user has started this session (optional - comment out if you want it every time)
             sessionStorage.setItem('welcomeScreenSeen', 'true');
         });
-        
-        // Check if welcome screen was already seen in this session (optional)
         if (sessionStorage.getItem('welcomeScreenSeen') === 'true') {
             welcomeScreen.classList.add('hidden');
         }
@@ -303,16 +103,9 @@
     <script src="firebase-config.js"></script>
     <!-- Firebase Real-time Sync -->
     <script src="firebase-sync.js"></script>
-    <!-- Google Sheets Integration (loads first) -->
-    <script src="google-sheets-integration.js"></script>
-    <!-- Test Data (fallback) -->
-    <script src="test-data.js"></script>
+    <!-- Roster (stored in the app database, imported from Coaches Corner) -->
+    <script src="roster.js?v=20261203"></script>
     <!-- App Display Logic -->
-    <script src="app-display.js"></script>
-    <!-- Firebase (commented out for testing) -->
-    <!-- <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js"></script>
-    <script src="src/js/app.js" type="module"></script> -->
+    <script src="app-display.js?v=20261203"></script>
 </body>
 </html>

@@ -3,8 +3,8 @@
   "short_name": "Wrestling Attendance",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#4A90E2",
+  "background_color": "#0b0b0c",
+  "theme_color": "#0b0b0c",
   "description": "A real-time attendance tracker for the Cadott Wrestling Club.",
   "icons": [
     {

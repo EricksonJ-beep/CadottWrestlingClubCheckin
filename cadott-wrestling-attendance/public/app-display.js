@@ -35,137 +35,36 @@
     }
 
     // Initialize the app
-        async function init() {
-            // Try to load from Google Sheets first, fallback to test data
-            if (window.fetchAthletesFromSheet) {
-                showLoading();
-                athletes = await window.fetchAthletesFromSheet();
-                if (athletes.length === 0) {
-                    athletes = window.testAthletes || [];
-                } else {
-                    setLastSyncDate(getTodayKey());
-                }
-            } else {
-                athletes = window.testAthletes || [];
-            }
-        
-            // Restore today's checked-in status from attendance history
-            athletes.forEach(a => {
-                a.checkedIn = getAttendanceForToday(buildAthleteKey(a));
-            });
+    // The roster comes from the app database (cached on this device); it is
+    // imported in Coaches Corner rather than read from a Google Sheet.
+    let currentSearch = '';
+    let rosterWaitTimer = null;
 
-            setupEventListeners();
+    function setRoster(list) {
+        athletes = window.Roster ? window.Roster.prepare(list) : (list || []);
+        athletes.forEach(a => {
+            a.checkedIn = getAttendanceForToday(buildAthleteKey(a));
+        });
+    }
+
+    function init() {
+        setRoster(window.Roster ? window.Roster.load() : []);
+        setupEventListeners();
+        if (athletes.length === 0) {
+            // New device: give the database a moment to deliver the roster
+            showLoading();
+            rosterWaitTimer = setTimeout(() => { renderAthletes(); updateStats(); }, 6000);
+        } else {
             renderAthletes();
-            updateStats();
-            updateSubmittedBadge();
-            scheduleDailyAutoRefresh();
         }
+        updateStats();
+        updateSubmittedBadge();
+    }
 
-        // Helpers for daily auto-refresh
-        function getTodayKey() {
-            const d = new Date();
-            const yyyy = d.getFullYear();
-            const mm = String(d.getMonth() + 1).padStart(2, '0');
-            const dd = String(d.getDate()).padStart(2, '0');
-            return `${yyyy}-${mm}-${dd}`;
-        }
-
-        function getLastSyncDate() {
-            try { return localStorage.getItem('sheetsLastSyncDate'); } catch (_) { return null; }
-        }
-
-        function setLastSyncDate(dateKey) {
-            try { localStorage.setItem('sheetsLastSyncDate', dateKey); } catch (_) {}
-        }
-
-        // Refresh data from Google Sheets
-        // isAuto: if true, show a different toast message
-        window.refreshAthletes = async function(isAuto = false) {
-            if (window.fetchAthletesFromSheet) {
-                showLoading();
-                const newAthletes = await window.fetchAthletesFromSheet();
-                if (newAthletes.length > 0) {
-                    // Preserve USA Wrestling membership status from existing data
-                    const existingAthletes = JSON.parse(localStorage.getItem('athletesData') || '[]');
-                    const membershipMap = new Map();
-                    existingAthletes.forEach(a => {
-                        const key = `${(a.lastName || '').trim().toLowerCase()}|${(a.firstName || '').trim().toLowerCase()}|${(a.grade || '').trim().toLowerCase()}`;
-                        if (a.usaMembership) {
-                            membershipMap.set(key, true);
-                        }
-                    });
-                    
-                    // Apply preserved membership status to new athletes
-                    newAthletes.forEach(a => {
-                        const key = `${(a.lastName || '').trim().toLowerCase()}|${(a.firstName || '').trim().toLowerCase()}|${(a.grade || '').trim().toLowerCase()}`;
-                        if (membershipMap.has(key)) {
-                            a.usaMembership = true;
-                        }
-                    });
-                    
-                    athletes = newAthletes;
-                    // Save to localStorage
-                    try { localStorage.setItem('athletesData', JSON.stringify(newAthletes)); } catch (_) {}
-                    // Sync to Firebase if available
-                    if (window.firebaseSync && window.firebaseSync.isReady()) {
-                        const { doc, setDoc } = window.firestoreFunctions;
-                        if (doc && setDoc) {
-                            setDoc(doc(window.db, 'roster', 'athletes'), {
-                                athletes: newAthletes,
-                                lastUpdated: new Date().toISOString()
-                            }).catch(err => console.warn('Firebase sync error:', err));
-                        }
-                    }
-                    renderAthletes();
-                    updateStats();
-                    setLastSyncDate(getTodayKey());
-                    showToast(isAuto ? '🔄 Auto-refreshed roster from Google Sheets' : '✨ Athlete list updated from Google Sheets!');
-                }
-            }
-        };
-
-        // Central time helpers (America/Chicago)
-        function getCentralDateKey() {
-            const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' });
-            return fmt.format(new Date()); // YYYY-MM-DD
-        }
-
-        function getCentralTimeHM() {
-            const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Chicago', hour12: false, hour: '2-digit', minute: '2-digit' });
-            return fmt.format(new Date()); // HH:MM
-        }
-
-        // Schedule daily auto-refresh exactly at 5:00 PM Central
-        function scheduleDailyAutoRefresh() {
-            const doAutoRefreshIfNeeded = () => {
-                const hm = getCentralTimeHM();
-                const todayCentral = getCentralDateKey();
-                const lastAutoCentral = (function(){ try { return localStorage.getItem('sheetsLastAutoCentralDate'); } catch (_) { return null; } })();
-                if (hm === '17:00' && lastAutoCentral !== todayCentral) {
-                    if (window.fetchAthletesFromSheet) {
-                        window.refreshAthletes(true);
-                        try { localStorage.setItem('sheetsLastAutoCentralDate', todayCentral); } catch (_) {}
-                    }
-                }
-            };
-            // Check every 30s to catch the minute
-            setInterval(doAutoRefreshIfNeeded, 30 * 1000);
-            // Also run once on load in case user opens at exactly 17:00
-            doAutoRefreshIfNeeded();
-        }
-    
     // Show loading indicator
     function showLoading() {
         const loadingState = document.getElementById('loading-state');
-        if (loadingState) {
-            loadingState.classList.remove('hidden');
-            loadingState.innerHTML = `
-                <div class="text-center py-12">
-                    <div class="animate-spin rounded-full h-16 w-16 border-b-4 border-yellow-500 mx-auto mb-4"></div>
-                    <p class="text-xl font-semibold text-gray-700">Loading athletes from Google Sheets...</p>
-                </div>
-            `;
-        }
+        if (loadingState) loadingState.classList.remove('hidden');
     }
 
     // Remove duplicate simple refresh (kept enhanced refresh above)
@@ -187,19 +86,9 @@
         const searchInput = document.getElementById('search-input');
         if (searchInput) {
             searchInput.addEventListener('input', function(e) {
-                const searchTerm = e.target.value.toLowerCase();
-                const filteredAthletes = athletes.filter(athlete => {
-                    const fullName = `${athlete.firstName} ${athlete.lastName}`.toLowerCase();
-                    return fullName.includes(searchTerm);
-                });
-                renderAthletes(filteredAthletes);
+                currentSearch = e.target.value.trim().toLowerCase();
+                renderAthletes();
             });
-        }
-        
-        // Refresh button
-        const refreshBtn = document.getElementById('refresh-btn');
-        if (refreshBtn) {
-            refreshBtn.addEventListener('click', window.refreshAthletes);
         }
 
         // Export CSV button
@@ -215,60 +104,72 @@
         }
     }
 
+    function escapeHTML(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
     // Render athletes to the grid
-    function renderAthletes(athleteList = null) {
+    function renderAthletes() {
         const container = document.getElementById('athlete-list');
+        if (!container) return; // pages without the check-in grid (Coaches Corner)
         const loadingState = document.getElementById('loading-state');
         const emptyState = document.getElementById('empty-state');
-        
+
         if (loadingState) loadingState.classList.add('hidden');
-        
-        let displayAthletes = athleteList || athletes;
-        
-        // Filter by grade group if not "all"
-        if (!athleteList && currentFilter !== 'all') {
-            displayAthletes = athletes.filter(a => a.gradeGroup === currentFilter);
+
+        let displayAthletes = athletes.slice();
+        if (currentFilter !== 'all') {
+            displayAthletes = displayAthletes.filter(a => a.gradeGroup === currentFilter);
         }
-        
+        if (currentSearch) {
+            displayAthletes = displayAthletes.filter(a =>
+                `${a.firstName} ${a.lastName}`.toLowerCase().includes(currentSearch));
+        }
+
         // Show empty state if no athletes
         if (displayAthletes.length === 0) {
             container.innerHTML = '';
-            if (emptyState) emptyState.classList.remove('hidden');
+            if (emptyState) {
+                const noRoster = athletes.length === 0;
+                const t = document.getElementById('empty-title');
+                const x = document.getElementById('empty-text');
+                if (t) t.textContent = noRoster ? 'No Roster Loaded' : 'No Wrestlers Found';
+                if (x) x.textContent = noRoster
+                    ? 'A coach can import the roster in Coaches Corner.'
+                    : 'Check your search or pick a different group.';
+                emptyState.classList.remove('hidden');
+            }
             return;
         }
-        
+
         if (emptyState) emptyState.classList.add('hidden');
-        
-        // Sort by last name
-        displayAthletes.sort((a, b) => a.lastName.localeCompare(b.lastName));
-        
-        // Generate HTML
+
+        // Sort by last name, then first name
+        displayAthletes.sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
+
         const locked = isTodayFinalized();
+        const gradeLabel = g => (window.Roster ? window.Roster.gradeLabel(g) : `Grade ${g}`);
         container.innerHTML = displayAthletes.map(athlete => {
             const key = buildAthleteKey(athlete);
             const summary = getAthleteAttendanceSummary(key);
             const summaryText = summary.total > 0 ? `Season: ${summary.present}/${summary.total} (${summary.percent}%)` : '';
             const hasUSA = athlete.usaMembership || false;
-            const borderClass = hasUSA ? 'border-4 border-blue-500' : '';
-            const logoSrc = hasUSA ? 'usa_wrestling_logo.jpg' : '';
-            const logoHTML = hasUSA 
-                ? `<img src="${logoSrc}" alt="USA Wrestling" class="w-12 h-12 object-contain rounded-full bg-white p-1" />`
-                : `<div class="w-12 h-12 bg-yellow-100 rounded-full flex items-center justify-center text-2xl">${athlete.checkedIn ? '✅' : '🤼'}</div>`;
-            
+            const badge = hasUSA
+                ? `<img src="usa_wrestling_logo.jpg" alt="USA Wrestling member" class="usa" />`
+                : `<div class="mark">${athlete.checkedIn ? '&#10003;' : ''}</div>`;
+            const label = locked ? 'Submitted' : (athlete.checkedIn ? '&#10003; Checked In &middot; Undo' : 'Check In');
+
             return `
-            <div class="athlete-card ${athlete.checkedIn ? 'checked-in' : ''} bg-white p-5 rounded-xl shadow-md ${borderClass}" data-id="${athlete.id}">
-                <div class="flex items-center justify-between mb-3">
-                    <div class="flex-1">
-                        <h3 class="font-bold text-lg text-gray-800">${athlete.firstName} ${athlete.lastName}</h3>
-                        <p class="text-sm text-gray-600">Grade ${athlete.grade}${athlete.weight ? ' • ' + athlete.weight + ' lbs' : ''}</p>
-                        ${summaryText ? `<p class=\"text-xs text-gray-500 mt-1\">${summaryText}</p>` : ''}
+            <div class="athlete-card ${athlete.checkedIn ? 'checked-in' : ''} ${hasUSA ? 'usa-member' : ''}" data-id="${athlete.id}">
+                <div class="who">
+                    <div>
+                        <h3>${escapeHTML(athlete.firstName)} ${escapeHTML(athlete.lastName)}</h3>
+                        <p class="meta">${escapeHTML(gradeLabel(athlete.grade))}${athlete.weight ? ' &bull; ' + escapeHTML(athlete.weight) + ' lbs' : ''}</p>
+                        ${summaryText ? `<p class="season">${summaryText}</p>` : ''}
                     </div>
-                    ${logoHTML}
+                    ${badge}
                 </div>
-                <button class="check-in-btn w-full ${athlete.checkedIn ? 'bg-amber-500 hover:bg-amber-600' : 'bg-green-500 hover:bg-green-600'} ${locked ? 'opacity-60 cursor-not-allowed' : ''} text-white font-bold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200" 
-                        ${locked ? 'disabled' : ''} onclick="toggleCheckIn(${athlete.id})">
-                    ${locked ? 'Submitted' : (athlete.checkedIn ? 'Check Out' : 'Check In')}
-                </button>
+                <button class="check-in-btn ${athlete.checkedIn ? 'out' : ''}" ${locked ? 'disabled' : ''} onclick="toggleCheckIn(${athlete.id})">${label}</button>
             </div>`;
         }).join('');
     }
@@ -286,7 +187,7 @@
             updateStats();
             
             // Show toast notification
-            showToast(`${athlete.firstName} ${athlete.lastName} ${athlete.checkedIn ? 'checked in' : 'checked out'}!`);
+            showToast(`${athlete.firstName} ${athlete.lastName} ${athlete.checkedIn ? 'checked in' : 'checked out'}`);
         }
     };
 
@@ -295,89 +196,38 @@
         const checkedInCount = athletes.filter(a => a.checkedIn).length;
         const totalCount = athletes.length;
         const attendanceRate = totalCount > 0 ? Math.round((checkedInCount / totalCount) * 100) : 0;
-        
-        document.getElementById('checked-in-count').textContent = checkedInCount;
-        document.getElementById('total-count').textContent = totalCount;
-        document.getElementById('attendance-rate').textContent = attendanceRate + '%';
-
-        // Update per-group counters (checked-in/total)
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        set('checked-in-count', checkedInCount);
+        set('total-count', totalCount);
+        set('attendance-rate', attendanceRate + '%');
         updateGroupCounters();
     }
 
+    // Per-group counters, plus a progress bar along the bottom of each tab
     function updateGroupCounters() {
-        const groups = ['4k-1', '2-3', '4-5'];
-        groups.forEach(g => {
+        ['4k-1', '2-3', '4-5'].forEach(g => {
             const total = athletes.filter(a => a.gradeGroup === g).length;
             const checked = athletes.filter(a => a.gradeGroup === g && a.checkedIn).length;
             const el = document.getElementById(`group-count-${g}`);
-            if (el) {
-                el.textContent = `(${checked}/${total})`;
-            }
-
-            // Apply heat gradient to the corresponding tab based on percent checked-in
+            if (el) el.textContent = `${checked}/${total}`;
             const tab = document.querySelector(`.grade-tab[data-grade="${g}"]`);
             if (tab) {
-                const percent = total > 0 ? Math.max(0, Math.min(100, Math.round((checked / total) * 100))) : 0;
-
-                // Desired mapping:
-                // 0% => white; 1-49% => light red increasing; 50% => yellow; 51-99% => blend toward green; 100% => green
-                let start, end, textColor = '#1f2937'; // default dark text
-
-                if (total === 0 || percent === 0) {
-                    // White start state
-                    start = '#ffffff';
-                    end = '#f8fafc'; // very light slate
-                    textColor = '#1f2937';
-                } else if (percent > 0 && percent < 50) {
-                    // Light red that intensifies as percent approaches 50
-                    const t = percent / 50; // 0..1
-                    const sat = 30 + 40 * t; // 30%..70%
-                    const light = 95 - 10 * t; // 95%..85%
-                    start = `hsl(0, ${sat}%, ${Math.min(100, light + 4)}%)`;
-                    end = `hsl(0, ${sat}%, ${light}%)`;
-                    textColor = '#1f2937';
-                } else if (percent === 50) {
-                    // Yellow
-                    start = 'hsl(50, 90%, 55%)';
-                    end = 'hsl(45, 90%, 50%)';
-                    textColor = '#1f2937';
-                } else if (percent > 50 && percent < 100) {
-                    // Transition from yellow toward green
-                    const t = (percent - 50) / 50; // 0..1
-                    const hue = 50 + 70 * t; // 50..120
-                    const sat = 70; // keep vivid
-                    const light = 55 - 10 * t; // 55%..45%
-                    start = `hsl(${hue}, ${sat}%, ${light}%)`;
-                    end = `hsl(${hue}, ${sat}%, ${Math.max(35, light - 5)}%)`;
-                    textColor = percent >= 60 ? '#ffffff' : '#1f2937';
-                } else {
-                    // 100% green
-                    start = 'hsl(120, 70%, 45%)';
-                    end = 'hsl(120, 70%, 40%)';
-                    textColor = '#ffffff';
-                }
-
-                tab.style.background = `linear-gradient(135deg, ${start} 0%, ${end} 100%)`;
-                tab.style.color = textColor;
+                const percent = total > 0 ? Math.round((checked / total) * 100) : 0;
+                tab.style.setProperty('--pct', percent + '%');
+                tab.style.setProperty('--bar', percent === 100 ? '#16a34a' : '#f5c518');
             }
         });
     }
 
     // Show toast notification
     function showToast(message) {
+        if (typeof window.showToast === 'function') { window.showToast(message); return; }
+        document.querySelectorAll('.cw-toast').forEach(t => t.remove());
         const toast = document.createElement('div');
-        toast.className = 'toast toast-success fixed bottom-4 right-4 bg-white rounded-lg shadow-xl p-4 max-w-sm z-50 border-l-4 border-green-500 animate-slide-in';
-        toast.innerHTML = `
-            <div class="flex items-center">
-                <span class="text-2xl mr-3">✅</span>
-                <span class="font-semibold">${message}</span>
-            </div>
-        `;
+        toast.className = 'cw-toast';
+        toast.textContent = message;
         document.body.appendChild(toast);
-        
-        setTimeout(() => {
-            toast.remove();
-        }, 3000);
+        setTimeout(() => toast.remove(), 2600);
     }
 
     // Initialize when DOM is ready
@@ -399,19 +249,14 @@
         updateSubmittedBadge();
     });
 
-    window.addEventListener('firebase-athletes-updated', function(event) {
-        console.log('Firebase roster update detected, refreshing UI...');
-        const updatedAthletes = event.detail;
-        if (updatedAthletes && updatedAthletes.length > 0) {
-            athletes = updatedAthletes;
-            // Restore checked-in status
-            athletes.forEach(a => {
-                a.checkedIn = getAttendanceForToday(buildAthleteKey(a));
-            });
-            renderAthletes();
-            updateStats();
-        }
-    });
+    function onRosterUpdate(event) {
+        if (rosterWaitTimer) { clearTimeout(rosterWaitTimer); rosterWaitTimer = null; }
+        setRoster(event.detail || []);
+        renderAthletes();
+        updateStats();
+    }
+    window.addEventListener('firebase-athletes-updated', onRosterUpdate);
+    window.addEventListener('roster-changed', onRosterUpdate);
 
     window.addEventListener('firebase-finalized-updated', function(event) {
         console.log('Firebase finalized status updated, refreshing badge...');
@@ -426,7 +271,7 @@
         // Build a lookup from key to latest display info (name, grade)
         const info = new Map();
         athletes.forEach(a => {
-            info.set(buildAthleteKey(a), { lastName: a.lastName, firstName: a.firstName, grade: a.grade });
+            info.set(buildAthleteKey(a), { lastName: a.lastName, firstName: a.firstName, grade: a.grade, usaMembership: !!a.usaMembership });
         });
 
         // Get all unique athlete keys from current roster and historical records
@@ -506,7 +351,7 @@ const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
 const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'attendance_export.csv';
+        a.download = `cadott_wrestling_attendance_${getTodayCentralKey()}.csv`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
