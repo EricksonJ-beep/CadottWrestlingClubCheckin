@@ -68,6 +68,16 @@
     .toggle-switch input:checked + .toggle-slider { background: var(--blue); }
     .toggle-switch input:checked + .toggle-slider:before { transform: translateX(20px); }
 
+    /* USA Wrestling import preview */
+    .usa-preview { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; background: #fafafa; }
+    .usa-preview h4 { margin: 0 0 4px; font-size: 1rem; font-weight: 700; }
+    .usa-preview h5 { margin: 12px 0 2px; font-size: .9rem; font-weight: 700; }
+    .usa-preview .cc-list { max-height: 260px; background: #fff; }
+    .usa-preview details { margin-top: 10px; }
+    .usa-preview summary { cursor: pointer; font-size: .88rem; font-weight: 600; }
+    .usa-preview .names { font-size: .85rem; color: var(--ink-2); column-width: 200px; margin: 6px 0 0; padding-left: 18px; }
+    .usa-preview .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
     /* Danger zone */
     .cc-danger { border: 1px solid #fecaca; border-radius: var(--radius); background: #fff; }
     .cc-danger summary {
@@ -187,7 +197,10 @@
         <div class="cc-toolbar">
           <input id="usa-search" class="cw-input grow" type="search" placeholder="Filter by name or grade..." />
           <span class="cc-hint" id="usa-count"></span>
+          <button id="usa-import-btn" class="cw-btn dark sm" title="Turn on USA cards from the club export you download from USA Wrestling">Import USA Wrestling File</button>
+          <input id="usa-import-file" type="file" accept=".csv,text/csv" hidden />
         </div>
+        <div id="usa-import-preview" class="usa-preview" hidden></div>
         <div id="usa-membership-list" class="cc-list"></div>
       </div>
 
@@ -262,7 +275,7 @@
   <script src="firebase-config.js"></script>
   <!-- Firebase Real-time Sync -->
   <script src="firebase-sync.js"></script>
-  <script src="roster.js?v=20261203b"></script>
+  <script src="roster.js?v=20261209a"></script>
   <script src="app-display.js?v=20261203b"></script>
   <script>
     const R = window.Roster;
@@ -490,6 +503,89 @@
       athlete.usaMembership = e.target.checked;
       await saveRoster(roster, e.target.checked ? 'USA Wrestling member added' : 'USA Wrestling member removed');
     });
+
+    // ============ Import the USA Wrestling club export ============
+    // Reads the file on this device only. Just first and last names are kept
+    // (in memory, until the preview closes); addresses, birthdates, phones and
+    // parent contacts in the export are never read into the app or saved.
+    // Only turns cards ON; a card already on is never turned off.
+    const usaImportBtn = document.getElementById('usa-import-btn');
+    const usaImportFile = document.getElementById('usa-import-file');
+    const usaPreview = document.getElementById('usa-import-preview');
+    const nameOf = a => `${esc(a.lastName)}, ${esc(a.firstName)}`;
+
+    function closeUSAPreview() { usaPreview.hidden = true; usaPreview.innerHTML = ''; }
+
+    usaImportBtn.addEventListener('click', () => usaImportFile.click());
+    usaImportFile.addEventListener('change', async () => {
+      const file = usaImportFile.files && usaImportFile.files[0];
+      usaImportFile.value = ''; // let the same file be picked again later
+      if (!file) return;
+      let members;
+      try { members = R.parseUSAExport(await file.text()); }
+      catch (_) { members = null; }
+      if (!members) { showToast('That file has no first and last name columns. Use the CSV export from USA Wrestling.'); return; }
+      if (!members.length) { showToast('No wrestlers found in that file'); return; }
+      showUSAPreview(R.matchUSAMembers(members, R.load()), members.length);
+    });
+
+    function showUSAPreview(res, total) {
+      const row = (a, checked, extra) => `
+        <label class="cc-row">
+          <span>${nameOf(a)}<span class="g">${esc(a.grade)}</span>${extra || ''}</span>
+          <input type="checkbox" data-usa-key="${esc(R.key(a))}" ${checked ? 'checked' : ''} />
+        </label>`;
+      let html = `<h4>USA Wrestling file: ${total} member${total === 1 ? '' : 's'}</h4>
+        <p class="cc-hint">Nothing has changed yet. Check the list, then press Turn On. Cards that are already on stay on.</p>`;
+
+      html += `<h5>Exact name matches (${res.matched.length})</h5>`;
+      html += res.matched.length
+        ? `<div class="cc-list">${res.matched.map(a => row(a, true)).join('')}</div>`
+        : '<p class="cc-hint">No new exact matches.</p>';
+
+      if (res.possible.length) {
+        html += `<h5>Possible matches (${res.possible.length})</h5>
+          <p class="cc-hint">The name is close but not exact (nickname, spelling, hyphenated last name). Check the ones that are the same wrestler.</p>
+          <div class="cc-list">${res.possible.map(p => p.candidates.map(a =>
+            row(a, false, `<span class="g" style="display:block;margin-left:0;">USA file says: ${esc(p.member.firstName)} ${esc(p.member.lastName)}</span>`)).join('')).join('')}</div>`;
+      }
+      if (res.already.length) {
+        html += `<p class="cc-hint" style="margin-top:10px;">${res.already.length} already ${res.already.length === 1 ? 'has' : 'have'} their USA card turned on.</p>`;
+      }
+      if (res.notOnRoster.length) {
+        html += `<details><summary>${res.notOnRoster.length} in the file ${res.notOnRoster.length === 1 ? 'is' : 'are'} not on this roster</summary>
+          <p class="cc-hint">Usually older wrestlers or kids who have not registered yet. Add them on the Roster tab if they should be here, then import again.</p>
+          <ul class="names">${res.notOnRoster.map(m => `<li>${esc(m.lastName)}, ${esc(m.firstName)}</li>`).join('')}</ul></details>`;
+      }
+      html += `<div class="actions">
+          <button id="usa-apply-btn" class="cw-btn gold sm"></button>
+          <button id="usa-cancel-btn" class="cw-btn line sm">Cancel</button>
+        </div>`;
+      usaPreview.innerHTML = html;
+      usaPreview.hidden = false;
+
+      const applyBtn = document.getElementById('usa-apply-btn');
+      const selected = () => [...usaPreview.querySelectorAll('input[data-usa-key]:checked')].map(i => i.getAttribute('data-usa-key'));
+      const updateApply = () => {
+        const n = new Set(selected()).size;
+        applyBtn.textContent = `Turn On ${n} USA Card${n === 1 ? '' : 's'}`;
+        applyBtn.disabled = n === 0;
+      };
+      usaPreview.onchange = updateApply;
+      updateApply();
+      document.getElementById('usa-cancel-btn').addEventListener('click', closeUSAPreview);
+      applyBtn.addEventListener('click', async () => {
+        const keys = new Set(selected());
+        const roster = R.load();
+        let n = 0;
+        roster.forEach(a => { if (keys.has(R.key(a)) && !a.usaMembership) { a.usaMembership = true; n++; } });
+        applyBtn.disabled = true;
+        closeUSAPreview();
+        if (n) await saveRoster(roster, `${n} USA card${n === 1 ? '' : 's'} turned on`);
+        else showToast('Those USA cards were already on');
+        refreshAll();
+      });
+    }
 
     // ============ Edit past attendance ============
     const editDateSelect = document.getElementById('edit-date-select');
