@@ -198,6 +198,98 @@
         return newList;
     }
 
+    // ---- USA Wrestling membership export ----
+    // The club export from USA Wrestling holds addresses, birthdates, phones and
+    // parent contacts. Only first and last name are read; every other column is
+    // dropped here and nothing from the file is stored or sent anywhere.
+    function parseUSAExport(text) {
+        const rows = parseCSVRows(text);
+        // The header may not be on the first line; look at the first few rows.
+        let h = -1, iFirst = -1, iLast = -1, iAthlete = -1;
+        for (let r = 0; r < Math.min(rows.length, 10) && h < 0; r++) {
+            const cols = rows[r].map(c => c.trim().toLowerCase().replace(/[\s_]+/g, ' '));
+            const isParent = c => /parent|guardian|emergency|contact/.test(c);
+            const f = cols.findIndex(c => /^(athlete |member |wrestler )?first( name)?$/.test(c) && !isParent(c));
+            const l = cols.findIndex(c => /^(athlete |member |wrestler )?last( name)?$/.test(c) && !isParent(c));
+            if (f >= 0 && l >= 0) { h = r; iFirst = f; iLast = l; iAthlete = cols.indexOf('athlete'); }
+        }
+        if (h < 0) return null; // not a USA Wrestling export (no first/last name columns)
+        const out = [];
+        for (let r = h + 1; r < rows.length; r++) {
+            const row = rows[r];
+            // Skip coaches/leaders when the file marks who is an athlete
+            if (iAthlete >= 0 && /^(n|no|false|0)$/i.test(String(row[iAthlete] || '').trim())) continue;
+            const firstName = cleanName(row[iFirst]), lastName = cleanName(row[iLast]);
+            if (firstName && lastName) out.push({ firstName, lastName });
+        }
+        return out;
+    }
+
+    function plain(s) {
+        return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+    }
+    function nearlySame(a, b) { // at most one letter added, dropped or changed
+        if (a === b) return true;
+        if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false;
+        let i = 0, j = 0, edits = 0;
+        while (i < a.length && j < b.length) {
+            if (a[i] === b[j]) { i++; j++; continue; }
+            if (++edits > 1) return false;
+            if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+        }
+        return edits + (a.length - i) + (b.length - j) <= 1;
+    }
+    function lastNamesMatch(a, b) {
+        if (a === b) return true;
+        const pa = a.split(/[\s-]+/).map(plain), pb = b.split(/[\s-]+/).map(plain);
+        return pa.some(x => x && pb.includes(x));
+    }
+    function firstNamesClose(a, b) {
+        if (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a))) return true; // Alex / Alexander
+        return nearlySame(a, b);
+    }
+
+    // Compare USA Wrestling members with the roster.
+    // matched: roster wrestlers whose name is an exact match (to turn on)
+    // already: exact matches that already have their USA card on
+    // possible: members who only nearly match someone (coach decides)
+    // notOnRoster: members with no match at all (often older or other-club wrestlers)
+    function matchUSAMembers(members, roster) {
+        const byName = new Map();
+        roster.forEach(a => {
+            const k = plain(a.firstName) + '|' + plain(a.lastName);
+            if (!byName.has(k)) byName.set(k, []);
+            byName.get(k).push(a);
+        });
+        const matched = [], already = [], possible = [], notOnRoster = [];
+        const seen = new Set();
+        members.forEach(m => {
+            const exact = byName.get(plain(m.firstName) + '|' + plain(m.lastName));
+            if (exact) {
+                exact.forEach(a => {
+                    const k = key(a);
+                    if (seen.has(k)) return;
+                    seen.add(k);
+                    (a.usaMembership ? already : matched).push(a);
+                });
+                return;
+            }
+            const fm = plain(m.firstName), lm = plain(m.lastName);
+            const near = roster.filter(a => {
+                const fa = plain(a.firstName), la = plain(a.lastName);
+                return (lastNamesMatch(a.lastName, m.lastName) || nearlySame(la, lm)) && firstNamesClose(fa, fm);
+            });
+            if (!near.length) { notOnRoster.push(m); return; }
+            const off = near.filter(a => !a.usaMembership);
+            if (off.length) possible.push({ member: m, candidates: off });
+            else near.forEach(a => { const k = key(a); if (!seen.has(k)) { seen.add(k); already.push(a); } });
+        });
+        // A wrestler matched exactly by one member should not also show as a possible match
+        possible.forEach(p => { p.candidates = p.candidates.filter(a => !seen.has(key(a))); });
+        possible.filter(p => !p.candidates.length).forEach(p => notOnRoster.push(p.member));
+        return { matched, already, possible: possible.filter(p => p.candidates.length), notOnRoster };
+    }
+
     // ---- Live sync from the registration Form ----
     function lastSync() {
         try { return JSON.parse(localStorage.getItem(LAST_SYNC_KEY) || 'null'); } catch (_) { return null; }
@@ -257,6 +349,7 @@
     window.Roster = {
         GROUPS, lastSync, syncFromSheet, autoSync,
         cleanName, normalizeGrade, gradeOrder, gradeGroup, gradeLabel, key,
-        prepare, sortByGradeThenName, load, save, parseCSV, carryMemberships
+        prepare, sortByGradeThenName, load, save, parseCSV, carryMemberships,
+        parseUSAExport, matchUSAMembers
     };
 })();
